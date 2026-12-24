@@ -1,0 +1,30 @@
+// Generated file, DON'T EDIT IT
+package "StevenKaiyi/kernel_delta"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn parse_csv(String) -> Result[Run, String]
+
+// Errors
+
+// Types and methods
+#derive(Compare, Eq, Hash, @json.ToJson)
+pub(all) struct CaseKey {
+  op : String
+  shape : String
+  dtype : String
+  device : String
+}
+
+pub(all) struct Run {
+  samples : Map[CaseKey, Array[Double]]
+  format : String
+  ignored_kernels : Int32
+}
+
+// Type aliases
+
+// Traits
