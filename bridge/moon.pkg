@@ -1,0 +1,6 @@
+import {
+  "StevenKaiyi/kernel_delta" @kd,
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "foreign_library")

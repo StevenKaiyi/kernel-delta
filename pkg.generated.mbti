@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn compare(Run, Run, threshold_pct? : Double, min_samples? : Int32) -> Result[Report, String]
+
 pub fn parse_csv(String) -> Result[Run, String]
 
 pub fn parse_run(String) -> Result[Run, String]
@@ -23,10 +25,38 @@ pub(all) struct CaseKey {
   device : String
 }
 
+#derive(@json.ToJson)
+pub(all) struct Delta {
+  key : CaseKey
+  baseline : Stats?
+  candidate : Stats?
+  change_pct : Double?
+  status : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct Report {
+  format : String
+  threshold_pct : Double
+  min_samples : Int32
+  ignored_baseline : Int32
+  ignored_candidate : Int32
+  matched : Int32
+  regressions : Int32
+  rows : Array[Delta]
+}
+
 pub(all) struct Run {
   samples : Map[CaseKey, Array[Double]]
   format : String
   ignored_kernels : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct Stats {
+  n : Int32
+  median_us : Double
+  mad_us : Double
 }
 
 // Type aliases

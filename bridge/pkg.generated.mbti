@@ -1,0 +1,13 @@
+// Generated file, DON'T EDIT IT
+package "StevenKaiyi/kernel_delta/bridge"
+
+// Values
+pub fn analyze(String, String, Double, Int32) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
