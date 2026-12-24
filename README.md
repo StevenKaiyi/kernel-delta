@@ -1,6 +1,7 @@
 # Kernel Delta
 
 [![CI](https://github.com/StevenKaiyi/kernel-delta/actions/workflows/ci.yml/badge.svg)](https://github.com/StevenKaiyi/kernel-delta/actions/workflows/ci.yml)
+· [Mooncakes 0.1.0](https://mooncakes.io/docs/StevenKaiyi/kernel_delta)
 
 **相同输入的 GPU 算子，换一个实现后究竟是变快了，还是变慢了？**
 
@@ -47,6 +48,33 @@ node --test test/cli.test.mjs
 3. 最少样本恢复为 3，切到示例 C。取消勾选「按步幅分组」，两边的中位数都是 15 µs。重新勾选，连续矩阵变慢 50%，转置视图变快 25%。切换只改变两份合成记录是否含有步幅，比较结果由 MoonBit 实时计算。
 
 [CI](.github/workflows/ci.yml) 在推送和拉取请求时检查格式、运行两个目标的 MoonBit 测试、构建 JS、测试 CLI、生成网页并检查包内容。[离线测试](test/offline.browser.mjs) 将单个 HTML 复制到空目录，在禁用网络的 Chrome 中验证三个样例、阈值设置、窄屏布局和文件导入。若要单独复测浏览器，请先安装 Chrome，执行 `npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.66.1`，生成网页后运行 `node --test test/offline.browser.mjs`。
+
+## 在另一个 MoonBit 项目中使用
+
+在已有模块的根目录运行 `moon add StevenKaiyi/kernel_delta@0.1.0`。下面用一个测试验证 100 → 120 µs 的变化。每边各有三个相同的合成样本，预期报告一组变慢。此用法只需要 MoonBit。
+
+在使用该库的包的 `moon.pkg` 声明测试依赖。
+
+~~~moonbit
+import { "StevenKaiyi/kernel_delta" @kd, } for "test"
+~~~
+
+将下列代码保存为同一目录下的 `consumer_test.mbt`，运行 `moon test`。业务代码需要调用这些接口时，将依赖放入普通 `import` 块即可。
+
+~~~moonbit
+///|
+test "detect a 20 percent slowdown from event CSV" {
+  let header = "op,shape,dtype,device,time,unit\n"
+  let a = "mish,64x128,f32,gpu0,100,us\n"
+  let b = "mish,64x128,f32,gpu0,120,us\n"
+  guard @kd.parse_run(header + a + a + a) is Ok(before) else { fail("baseline") }
+  guard @kd.parse_run(header + b + b + b) is Ok(after) else { fail("candidate") }
+  guard @kd.compare(before, after) is Ok(report) else { fail("compare") }
+  assert_eq(report.regressions, 1)
+  assert_eq(report.rows[0].status, "slower")
+  assert_eq(report.rows[0].change_pct, Some(20.0))
+}
+~~~
 
 ## 自己采样
 
