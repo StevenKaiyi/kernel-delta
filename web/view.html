@@ -8,7 +8,7 @@
 *{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#172840;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
 main{width:min(1150px,94%);margin:36px auto}header,nav,.options{display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}
 header{justify-content:space-between;margin-bottom:28px}h1{margin:0;font:700 30px/1.2 system-ui;letter-spacing:-1px}
-small,.help{color:#58677b}header small{font-size:14px}header b{color:#05655e}section{border:1px solid #dae1eb;background:white;border-radius:13px;padding:20px;margin:12px 0}
+small,.help{color:#58677b;overflow-wrap:anywhere}header small{font-size:14px}header b{color:#05655e}section{border:1px solid #dae1eb;background:white;border-radius:13px;padding:20px;margin:12px 0}
 button,input{font:inherit;color:inherit;max-width:100%}button,input[type=number]{cursor:pointer;border:1px solid #bdcada;border-radius:6px;background:white;padding:6px 12px;min-height:48px}
 button:hover,button[aria-pressed=true]{background:#14463f;color:white}input[type=number]{width:92px;cursor:text}
 nav{gap:10px}nav label{white-space:nowrap}nav label:first-of-type{margin-left:auto}
@@ -25,7 +25,9 @@ tr[data-s=faster]{color:#026256;background:#effbf7}tr[data-s=noisy],tr[data-s=sp
 @media(max-width:800px){
   main{margin:20px auto}section{padding:14px}h1{font-size:26px}.options{gap:8px}header{margin-bottom:16px}
   nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  nav button{padding:6px}#stride{grid-column:1/-1}nav input[type=number]{width:100%;margin-top:4px}
+  nav button{padding:6px}#stride{grid-column:1/-1}
+  nav label{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;white-space:normal}
+  nav input[type=number]{width:100%;min-width:0}
   #layout span{display:block;margin:0;padding-bottom:12px}
   details label{min-width:0}summary{padding-block:12px}details{padding-top:0}
   table,tbody{display:block;white-space:normal}

@@ -46,9 +46,10 @@ test('the standalone report works offline, including the stride comparison', asy
   assert.deepEqual(await medians.evaluateAll(cells => cells.map(c => c.firstChild.textContent)), ['15', '15']);
   assert.deepEqual(await medians.locator('small').allTextContents(), ['n 6 · MAD 5', 'n 6 · MAD 0']);
   await page.locator('#split').check();
-  for (const width of [1280, 768, 390]) {
+  for (const width of [1280, 1024, 768, 320, 390]) {
     await page.setViewportSize({ width, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.equal(await page.locator('#min').evaluate(input => input.offsetWidth <= input.parentElement.offsetWidth), true);
     assert.equal(await rows.count(), 2);
   }
 
