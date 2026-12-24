@@ -1,0 +1,14 @@
+{
+  "deviceProperties": [{"id":0,"name":"Demo GPU"}],
+  "traceEvents": [
+    {"cat":"cpu_op","ph":"X","name":"aten::mish","dur":603,"args":{"External id":1,"Input Dims":[[8,256]],"Input type":["float"]}},
+    {"cat":"kernel","ph":"X","dur":8,"args":{"External id":1,"device":0}},
+    {"cat":"kernel","ph":"X","dur":12,"args":{"External id":1,"device":0}},
+    {"cat":"cpu_op","ph":"X","name":"aten::mish","dur":603,"args":{"External id":2,"Input Dims":[[8,256]],"Input type":["float"]}},
+    {"cat":"kernel","ph":"X","dur":10,"args":{"External id":2,"device":0}},
+    {"cat":"kernel","ph":"X","dur":10,"args":{"External id":2,"device":0}},
+    {"cat":"cpu_op","ph":"X","name":"aten::mish","dur":603,"args":{"External id":3,"Input Dims":[[8,256]],"Input type":["float"]}},
+    {"cat":"kernel","ph":"X","dur":11,"args":{"External id":3,"device":0}},
+    {"cat":"kernel","ph":"X","dur":10,"args":{"External id":3,"device":0}}
+  ]
+}

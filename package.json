@@ -1,0 +1,12 @@
+{
+  "name": "kernel-delta",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "moon build --release --target js",
+    "test": "moon test && npm run build && node --test test/cli.test.mjs"
+  }
+}

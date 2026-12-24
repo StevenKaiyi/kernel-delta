@@ -1,0 +1,8 @@
+op,shape,dtype,device,time,unit
+mish,4096x512,f32,gpu0,400,us
+mish,4096x512,f32,gpu0,395,us
+mish,4096x512,f32,gpu0,425,us
+mish,64x128,f32,gpu0,120000,ns
+mish,64x128,f32,gpu0,121000,ns
+mish,64x128,f32,gpu0,119000,ns
+mish,1x16,f16,gpu1,3,us
