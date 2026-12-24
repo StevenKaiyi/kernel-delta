@@ -12,6 +12,38 @@ const cli = (...args) => spawnSync(process.execPath, ['cli.mjs', ...args], {
 const csv = ['examples/base.csv', 'examples/new.csv'];
 const traces = ['examples/base.json', 'examples/new.json'];
 
+test('strides reveal a regression even though both pooled medians are 15', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'kd-layout-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  function trace(file, times, metadata = true) {
+    const traceEvents = [];
+    for (const [i, stride] of [[64, 1], [1, 64]].entries()) {
+      for (let j = 1; j <= 3; j++) {
+        const uid = 3 * i + j;
+        const args = { 'External id': uid, 'Input Dims': [[64, 64]], 'Input type': ['float'] };
+        if (metadata) args['Input Strides'] = [stride];
+        traceEvents.push({ cat: 'cpu_op', name: 'aten::cos', ph: 'X', args },
+          { cat: 'kernel', ph: 'X', dur: times[i], args: { 'External id': uid, device: 0 } });
+      }
+    }
+    const path = join(dir, file);
+    writeFileSync(path, JSON.stringify({ deviceProperties: [{ id: 0, name: 'TEST' }], traceEvents }));
+    return path;
+  }
+  const before = trace('before.json', [10, 20]);
+  const after = trace('after.json', [15, 15]);
+  const p = cli(before, after, '--check', '--json');
+  assert.equal(p.status, 1, p.stderr);
+  const report = JSON.parse(p.stdout);
+  assert.equal(report.matched, 2);
+  assert.equal(report.regressions, 1);
+  assert.deepEqual(report.rows.map(r => r.change_pct).sort((a, b) => a-b), [-25, 50]);
+  const absent = trace('legacy.json', [15, 15], false);
+  const unknown = cli(before, absent, '--check', '--json');
+  assert.equal(unknown.status, 3, unknown.stderr);
+  assert.equal(JSON.parse(unknown.stdout).matched, 0);
+});
+
 test('report regression and direction, independent of row order', () => {
   const p = cli(...csv, '--json', '--check');
   assert.equal(p.status, 1, p.stderr);

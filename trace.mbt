@@ -39,6 +39,7 @@ pub fn parse_trace(text : String) -> Result[Run, String] {
     }
   }
   let ops : Map[String, Op] = Map([])
+  let incomplete : Map[String, Bool] = Map([])
   for event in events {
     guard event is Object(e) else { continue }
     guard e.get("cat") is Some(String("cpu_op")) else { continue }
@@ -54,11 +55,20 @@ pub fn parse_trace(text : String) -> Result[Run, String] {
     if ops.contains(id) {
       return Err("ambiguous CPU External id: " + id)
     }
-    ops[id] = {
-      name,
-      shape: @json.to_json(dims).stringify(),
-      dtype: @json.to_json(types).stringify(),
+    // Two transposes can have identical dimensions but different iteration
+    // orders. Keep the original label when no stride metadata is recorded.
+    let dims_text = @json.to_json(dims).stringify()
+    let shape = match args.get("Input Strides") {
+      None | Some(Null) => dims_text
+      Some(Array(strides)) if strides.is_empty() => dims_text
+      Some(Array(strides)) if strides.length() == dims.length() =>
+        dims_text + " strides=" + @json.to_json(strides).stringify()
+      _ => {
+        incomplete[id] = true
+        dims_text
+      }
     }
+    ops[id] = { name, shape, dtype: @json.to_json(types).stringify(), }
   }
   let groups : Map[(String, String), Double] = Map([])
   let mut ignored = 0
@@ -72,6 +82,9 @@ pub fn parse_trace(text : String) -> Result[Run, String] {
     guard ops.contains(id) else { continue }
     guard identifier(args.get("device")) is Some(device_id) else { continue }
     guard devices.get(device_id) is Some(device) else { continue }
+    if incomplete.contains(id) {
+      return Err("invalid Input Strides at External id " + id)
+    }
     guard e.get("dur") is Some(Number(us, ..)) && us > 0.0 && us.is_finite() else {
       return Err("invalid kernel duration at External id " + id)
     }

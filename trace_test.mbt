@@ -37,3 +37,37 @@ test "conflicting CPU event ids invalidate attribution" {
   }
   assert_true(message.contains("ambiguous"))
 }
+
+///|
+test "same square shape, distinct layouts and absent layout remain separate" {
+  let trace =
+    #|{"deviceProperties":[{"id":0,"name":"TEST"}],"traceEvents":[
+    #|{"cat":"cpu_op","ph":"X","name":"x","args":{"External id":1,"Input Dims":[[2,2]],"Input type":["float"],"Input Strides":[[2,1]]}},
+    #|{"cat":"cpu_op","ph":"X","name":"x","args":{"External id":2,"Input Dims":[[2,2]],"Input type":["float"],"Input Strides":[[1,2]]}},
+    #|{"cat":"cpu_op","ph":"X","name":"x","args":{"External id":3,"Input Dims":[[2,2]],"Input type":["float"]}},
+    #|{"cat":"kernel","ph":"X","dur":5,"args":{"External id":1,"device":0}},
+    #|{"cat":"kernel","ph":"X","dur":7,"args":{"External id":2,"device":0}},
+    #|{"cat":"kernel","ph":"X","dur":9,"args":{"External id":3,"device":0}}]}
+  guard @kernel_delta.parse_trace(trace) is Ok(run) else { fail("invalid run") }
+  assert_eq(run.samples.length(), 3)
+  for key, values in run.samples {
+    match key.shape {
+      "[[2,2]] strides=[[2,1]]" => assert_eq(values, [5.0])
+      "[[2,2]] strides=[[1,2]]" => assert_eq(values, [7.0])
+      "[[2,2]]" => assert_eq(values, [9.0])
+      other => fail(other)
+    }
+  }
+}
+
+///|
+test "do not silently align a truncated stride list with several inputs" {
+  let trace =
+    #|{"deviceProperties":[{"id":0,"name":"TEST"}],"traceEvents":[
+    #|{"cat":"cpu_op","ph":"X","name":"x","args":{"External id":1,"Input Dims":[[2],[3]],"Input type":["float","float"],"Input Strides":[[1]]}},
+    #|{"cat":"kernel","ph":"X","dur":5,"args":{"External id":1,"device":0}}]}
+  guard @kernel_delta.parse_trace(trace) is Err(message) else {
+    fail("mismatch went undetected")
+  }
+  assert_true(message.contains("Input Strides"))
+}
