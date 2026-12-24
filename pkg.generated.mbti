@@ -8,6 +8,10 @@ import {
 // Values
 pub fn parse_csv(String) -> Result[Run, String]
 
+pub fn parse_run(String) -> Result[Run, String]
+
+pub fn parse_trace(String) -> Result[Run, String]
+
 // Errors
 
 // Types and methods
