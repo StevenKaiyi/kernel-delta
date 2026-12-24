@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Kernel Delta · 算子耗时对比</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#172840;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(1150px,94%);margin:36px auto}header,nav,.options{display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:28px}h1{margin:0;font:700 30px/1.2 system-ui;letter-spacing:-1px}
+small,.help{color:#58677b}header small{font-size:14px}header b{color:#05655e}section{border:1px solid #dae1eb;background:white;border-radius:13px;padding:20px;margin:12px 0}
+button,input,select{font:inherit;color:inherit;max-width:100%}button,select,input[type=number]{cursor:pointer;border:1px solid #bdcada;border-radius:6px;background:white;padding:6px 12px}
+button:hover,button[aria-pressed=true]{background:#14463f;color:white}input[type=number]{width:92px;cursor:text}
+details{margin:16px 0 0;padding-top:14px;border-top:1px solid #e6ebf1}summary{cursor:pointer;color:#0b655d}details label{display:grid;margin:12px 0;gap:4px}
+h2{margin:0;font-size:20px}#source{margin:4px 0 14px}#note{color:#9f331c}#report{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}th,td{padding:11px 12px;text-align:right;border-bottom:1px solid #e5eaf1}th{font-size:13px;color:#516580;background:#f4f6f9}
+td:first-child,th:first-child{text-align:left}td small{display:block}td:last-child{font-weight:600}tr[data-s=slower]{color:#a93424;background:#fff5f3}
+tr[data-s=faster]{color:#026256;background:#effbf7}tr[data-s=noisy],tr[data-s=sparse]{color:#905209}p{margin:10px 0}.help{font-size:14px}footer{font:12px monospace;color:#58677b}
+@media(max-width:700px){main{margin:20px auto}section{padding:14px}h1{font-size:26px}.options{gap:8px}header{margin-bottom:16px}}
+</style>
+<main>
+<header><div><h1>Kernel Delta</h1><small>GPU 算子耗时对比</small></div><b>本地计算 · 文件不会上传</b></header>
+<section>
+<nav><button id="events">示例 A　事件计时</button><button id="trace">示例 B　多内核归因</button>
+<label>变化阈值 <input type="number" id="pct" min="0" step="0.5" value="5"> %</label>
+<label>最少样本 <input type="number" id="min" min="1" max="2147483647" value="3"></label>
+</nav>
+<details><summary>选择自己的两份 CSV 或 Kineto JSON</summary>
+<div class="options"><label>基准文件<input type="file" id="before" accept=".csv,.json"></label>
+<label>新版文件<input type="file" id="after" accept=".csv,.json"></label>
+<button id="load">开始对比</button></div>
+<p class="help">两份文件的类型须相同。CSV 首行填写 op,shape,dtype,device,time,unit 。建议使用短时采样。</p></details>
+</section>
+<section aria-live="polite">
+<h2 id="headline">正在加载 MoonBit 分析模块…</h2><p id="source" class="help"></p><div id="note"></div>
+<div id="report"><table><thead><tr><th>算子与形状</th><th>类型和设备</th><th>基准 µs</th><th>新版 µs</th><th>变化</th><th>判断</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="help">耗时取中位数，下方列出样本数和绝对中位差 MAD。正值表示变慢，负值表示变快。</p>
+</section>
+<p id="explain"></p>
+<footer>MOONBIT　/　KERNEL DELTA　/　APACHE-2.0</footer>
+</main>
+<script type="module">
+/* BUNDLE */
+const el=id=>document.getElementById(id);
+const labels={slower:'变慢',faster:'变快',noisy:'波动大',stable:'稳定',added:'新增',removed:'缺失',sparse:'样本不足'};
+const num=n=>n!==0&&Math.abs(n)<0.001?n.toExponential(2):String(Number(n.toFixed(3)));
+let active=0, files, names, revision=0;
+function showError(message){
+  el('headline').textContent='暂时无法对比';
+  el('note').textContent=message;
+  for(const id of ['source','explain','rows'])el(id).replaceChildren();
+  el('report').hidden=true;
+}
+function render(){
+  for(const [i,id] of ['events','trace'].entries())el(id).setAttribute('aria-pressed',String(i===active));
+  const limit=el('pct').valueAsNumber, min=el('min').valueAsNumber;
+  if(!Number.isFinite(limit)||limit<0||!Number.isInteger(min)||min<1||min>2147483647)
+    return showError('请设置非负变化阈值和至少为 1 的整数样本数。');
+  const pair=active===2?files:examples[active];
+  const r=JSON.parse(analyze(pair[0],pair[1],limit,min));
+  if(r.error)return showError(r.error);
+  el('headline').textContent='匹配 '+r.matched+' 组　·　'+r.regressions+' 组变慢　·　'+r.rows.filter(x=>x.status==='faster').length+' 组变快';
+  el('source').textContent=active===2?names.join(' → '):['合成示例 A · 同一算子在不同尺寸上的变化方向相反，设备变化时分开列出。','合成示例 B · 将同一次调用的内核耗时相加，排除 CPU 调用耗时。'][active];
+  el('note').textContent=r.ignored_baseline+r.ignored_candidate?'未归因内核数（基准 / 新版） '+r.ignored_baseline+' / '+r.ignored_candidate:'';
+  el('report').hidden=false;
+  el('rows').replaceChildren();
+  for(const row of r.rows){
+    const tr=el('rows').insertRow();tr.dataset.s=row.status;
+    const add=(x,sub)=>{const td=tr.insertCell();td.textContent=x;if(sub){const s=document.createElement('small');s.textContent=sub;td.append(s)}};
+    add(row.key.op,row.key.shape);add(row.key.dtype,row.key.device);
+    for(const s of [row.baseline,row.candidate])if(s)add(num(s.median_us),'n '+s.n+' · MAD '+num(s.mad_us));else add('—');
+    const pct=row.change_pct;add(pct==null?'—':(pct>0?'+':'')+num(pct)+'%');add(labels[row.status]);
+  }
+  el('explain').textContent='任一侧不足 '+min+' 个样本时标为样本不足。变化超过 '+limit+'% 后，还需超过较大 MAD 的 3 倍才会标记为变快或变慢。';
+}
+for(const [i,id] of ['events','trace'].entries())el(id).onclick=()=>{revision++;active=i;render()};
+el('pct').oninput=el('min').oninput=render;
+el('load').onclick=async()=>{
+  const id=++revision;
+  const inputs=[el('before').files[0],el('after').files[0]];
+  if(inputs.some(f=>!f))return showError('请分别选择基准和新版文件。');
+  try {
+    const data=await Promise.all(inputs.map(async f=>new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer())));
+    if(revision!==id)return;
+    names=inputs.map(f=>f.name);files=data;active=2;render();
+  } catch {if(revision===id)showError('请检查文件是否可读取，并使用 UTF-8 编码。')}
+};
+render();
+</script>
+</html>
