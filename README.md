@@ -1,5 +1,7 @@
 # Kernel Delta
 
+[![CI](https://github.com/StevenKaiyi/kernel-delta/actions/workflows/ci.yml/badge.svg)](https://github.com/StevenKaiyi/kernel-delta/actions/workflows/ci.yml)
+
 **相同输入的 GPU 算子，换一个实现后究竟是变快了，还是变慢了？**
 
 一个 MoonBit 库和离线命令行工具。对比两份 CUDA Event 计时表或两份 PyTorch Kineto 跟踪文件，按算子、形状、数据类型、设备分别报告。可将 Markdown 附在代码审查中，也可让持续集成根据退出码作决定。
@@ -15,7 +17,7 @@
 
 ## 三分钟复现
 
-需要 [MoonBit 工具链](https://www.moonbitlang.com/download/) 和 Node.js 20 或更新版本。测试环境为 MoonBit 1.0.0-rc3 和 Node.js 24。无第三方 npm 包，内置数据无需显卡、Python 或外部服务。
+需要 [MoonBit 工具链](https://www.moonbitlang.com/download/) 和 Node.js 20 或更新版本。测试环境为 MoonBit 1.0.0-rc3 和 Node.js 24。构建、运行和命令行测试无需安装 npm 依赖，内置数据无需显卡、Python 或外部服务。
 
 ~~~sh
 git clone https://github.com/StevenKaiyi/kernel-delta.git
@@ -38,11 +40,13 @@ node --test test/cli.test.mjs
 
 ## 离线交互演示
 
-完成 JS 构建后运行 `node web/build.mjs`，双击生成的 `_build/kernel-delta.html`。单文件包含编译好的 MoonBit 模块和两组公开样例，不需要启动服务器。也可选两份自己的文件，本地计算，不会发送到网络。
+完成 JS 构建后运行 `node web/build.mjs`，双击生成的 `_build/kernel-delta.html`。可将这一个文件复制到另一台电脑，断网使用。网页包含编译好的 MoonBit 模块和三组合成样例，也可选两份自己的文件在本地计算。
 
 1. 在示例 A 中，把变化阈值从 5% 改到 20%，两项恰好处于阈值的变化会变为稳定。
-2. 切到示例 B，默认每组 3 个样本。把最少样本改为 4，观察结果从变快切换为样本不足。
-3. 还原为 5% 和 3 个样本，再打开下方采样脚本生成的两份 CSV。
+2. 阈值恢复为 5%，切到示例 B。把最少样本从 3 改为 4，观察结果从变快切换为样本不足。
+3. 最少样本恢复为 3，切到示例 C。取消勾选「按步幅分组」，两边的中位数都是 15 µs。重新勾选，连续矩阵变慢 50%，转置视图变快 25%。切换只改变两份合成记录是否含有步幅，比较结果由 MoonBit 实时计算。
+
+[CI](.github/workflows/ci.yml) 在推送和拉取请求时检查格式、运行两个目标的 MoonBit 测试、构建 JS、测试 CLI、生成网页并检查包内容。[离线测试](test/offline.browser.mjs) 将单个 HTML 复制到空目录，在禁用网络的 Chrome 中验证三个样例、阈值设置、窄屏布局和文件导入。若要单独复测浏览器，请先安装 Chrome，执行 `npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.66.1`，生成网页后运行 `node --test test/offline.browser.mjs`。
 
 ## 自己采样
 
@@ -71,7 +75,7 @@ node cli.mjs private/decomposed.csv private/fused.csv --check
 | 连续 | 10 µs | 15 µs | 变慢 50% |
 | 转置 | 20 µs | 15 µs | 变快 25% |
 
-每个数字各重复三次。这组时长是专门构造的反例。运行 `python examples/stride_replay.py` 可以用本机 PyTorch CPU Profiler 实际导出的形状、步幅和类型搭配这些合成时长，验证命令行能发现退化。先完成 JS 构建，并安装支持记录步幅的 PyTorch。脚本只在临时目录写入 trace，不需要 CUDA。也可运行 `node --test test/cli.test.mjs` 直接测试合成数据。
+每个数字各重复三次。[示例 C](examples/stride.mjs) 的元数据和时长均为合成数据。运行 `python examples/stride_replay.py` 可以用本机 PyTorch CPU Profiler 实际导出的形状、步幅和类型搭配这些合成时长，验证命令行能发现退化。先完成 JS 构建，并安装支持记录步幅的 PyTorch。脚本只在临时目录写入 trace，不需要 CUDA。也可运行 `node --test test/cli.test.mjs` 直接测试合成数据。
 
 两侧都缺少步幅时仍按原始形状分组。一个文件中有步幅、另一个文件缺失时，报告会出现新增和缺失两行，`--check` 提示证据不足。已归因的调用若提供非空步幅列表，其长度须与输入维度列表长度相同。
 

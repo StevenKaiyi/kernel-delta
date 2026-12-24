@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { stridePair } from '../examples/stride.mjs';
 
 const cli = (...args) => spawnSync(process.execPath, ['cli.mjs', ...args], {
   cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8',
@@ -12,36 +13,58 @@ const cli = (...args) => spawnSync(process.execPath, ['cli.mjs', ...args], {
 const csv = ['examples/base.csv', 'examples/new.csv'];
 const traces = ['examples/base.json', 'examples/new.json'];
 
-test('strides reveal a regression even though both pooled medians are 15', t => {
+function layoutFiles(t) {
   const dir = mkdtempSync(join(tmpdir(), 'kd-layout-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  function trace(file, times, metadata = true) {
-    const traceEvents = [];
-    for (const [i, stride] of [[64, 1], [1, 64]].entries()) {
-      for (let j = 1; j <= 3; j++) {
-        const uid = 3 * i + j;
-        const args = { 'External id': uid, 'Input Dims': [[64, 64]], 'Input type': ['float'] };
-        if (metadata) args['Input Strides'] = [stride];
-        traceEvents.push({ cat: 'cpu_op', name: 'aten::cos', ph: 'X', args },
-          { cat: 'kernel', ph: 'X', dur: times[i], args: { 'External id': uid, device: 0 } });
-      }
-    }
-    const path = join(dir, file);
-    writeFileSync(path, JSON.stringify({ deviceProperties: [{ id: 0, name: 'TEST' }], traceEvents }));
+  const write = includeStrides => stridePair({ includeStrides }).map((data, i) => {
+    const path = join(dir, `${includeStrides}-${i}.json`);
+    writeFileSync(path, data);
     return path;
-  }
-  const before = trace('before.json', [10, 20]);
-  const after = trace('after.json', [15, 15]);
-  const p = cli(before, after, '--check', '--json');
+  });
+  return { known: write(true), missing: write(false) };
+}
+
+test('strides reveal a regression even though both pooled medians are 15', t => {
+  const { known, missing } = layoutFiles(t);
+  const pooled = cli(...missing, '--check', '--json');
+  assert.equal(pooled.status, 0, pooled.stderr);
+  const { rows } = JSON.parse(pooled.stdout);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].status, 'stable');
+  assert.deepEqual(rows[0].baseline, { n: 6, median_us: 15, mad_us: 5 });
+  assert.deepEqual(rows[0].candidate, { n: 6, median_us: 15, mad_us: 0 });
+
+  const p = cli(...known, '--check', '--json');
   assert.equal(p.status, 1, p.stderr);
   const report = JSON.parse(p.stdout);
   assert.equal(report.matched, 2);
   assert.equal(report.regressions, 1);
-  assert.deepEqual(report.rows.map(r => r.change_pct).sort((a, b) => a-b), [-25, 50]);
-  const absent = trace('legacy.json', [15, 15], false);
-  const unknown = cli(before, absent, '--check', '--json');
-  assert.equal(unknown.status, 3, unknown.stderr);
-  assert.equal(JSON.parse(unknown.stdout).matched, 0);
+  assert.deepEqual(report.rows.map(r => [r.key.shape, r.status, r.change_pct]).sort(), [
+    ['[[64,64]] strides=[[1,64]]', 'faster', -25],
+    ['[[64,64]] strides=[[64,1]]', 'slower', 50],
+  ]);
+});
+
+test('one-sided stride metadata never produces a match or a percentage', t => {
+  const { known, missing } = layoutFiles(t);
+  for (const [a, b, knownSide] of [
+    [known[0], missing[1], 'baseline'], [missing[0], known[1], 'candidate'],
+  ]) {
+    const p = cli(a, b, '--check', '--json');
+    assert.equal(p.status, 3, p.stderr);
+    const report = JSON.parse(p.stdout);
+    assert.equal(report.matched, 0);
+    assert.equal(report.regressions, 0);
+    assert.equal(report.rows.length, 3);
+    for (const row of report.rows) {
+      const hasStrides = row.key.shape.includes('strides=');
+      const removed = hasStrides === (knownSide === 'baseline');
+      assert.equal(row.status, removed ? 'removed' : 'added');
+      assert.equal(row[removed ? 'baseline' : 'candidate'].n, hasStrides ? 3 : 6);
+      assert.equal(row[removed ? 'candidate' : 'baseline'], undefined);
+      assert.equal(row.change_pct, undefined);
+    }
+  }
 });
 
 test('report regression and direction, independent of row order', () => {

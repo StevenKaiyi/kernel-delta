@@ -32,6 +32,9 @@ jobs:
           moon build --release --target js
           node --test test/*.test.mjs
           node web/build.mjs
-          test -s _build/kernel-delta.html
+      - name: Test the standalone page in offline Chrome
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.66.1
+          node --test test/offline.browser.mjs
       - name: Inspect package contents
         run: moon package --list

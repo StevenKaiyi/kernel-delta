@@ -61,6 +61,39 @@ test "same square shape, distinct layouts and absent layout remain separate" {
 }
 
 ///|
+test "absent, null, and empty strides share a group but never match known strides" {
+  let parse = fn(suffix : String) raise {
+    let text =
+      #|{"deviceProperties":[{"id":0,"name":"TEST"}],"traceEvents":[
+      #|{"cat":"cpu_op","ph":"X","name":"x","args":{"External id":1,
+      $|"Input Dims":[[2,2]],"Input type":["float"]\{suffix}}},
+      #|{"cat":"kernel","ph":"X","dur":10,"args":{"External id":1,"device":0}}]}
+    guard @kernel_delta.parse_run(text) is Ok(run) else {
+      fail("invalid trace")
+    }
+    run
+  }
+  let known = parse(",\"Input Strides\":[[2,1]]")
+  let absent = parse("")
+  for suffix in ["", ",\"Input Strides\":null", ",\"Input Strides\":[]"] {
+    let unknown = parse(suffix)
+    guard @kernel_delta.compare(absent, unknown, min_samples=1) is Ok(same) else {
+      fail("could not compare unknown layouts")
+    }
+    assert_eq(same.matched, 1)
+    assert_eq(same.rows[0].status, "stable")
+    guard @kernel_delta.compare(known, unknown, min_samples=1) is Ok(mixed) else {
+      fail("could not compare mixed layouts")
+    }
+    assert_eq(mixed.matched, 0)
+    assert_eq(mixed.rows.length(), 2)
+    for row in mixed.rows {
+      assert_true(row.change_pct is None)
+    }
+  }
+}
+
+///|
 test "do not silently align a truncated stride list with several inputs" {
   let trace =
     #|{"deviceProperties":[{"id":0,"name":"TEST"}],"traceEvents":[
