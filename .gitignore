@@ -1,0 +1,9 @@
+_build/
+target/
+.mooncakes/
+.moonagent/
+.DS_Store
+__pycache__/
+*.trace.json
+private/
+node_modules/
