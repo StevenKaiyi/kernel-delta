@@ -104,3 +104,35 @@ test "do not silently align a truncated stride list with several inputs" {
   }
   assert_true(message.contains("Input Strides"))
 }
+
+///|
+test "a CPU event missing shape metadata cannot silently donate its GPU time" {
+  let complete =
+    #|{"cat":"cpu_op","ph":"X","name":"x","args":{"External id":7,"Input Dims":[[3]],"Input type":["float"]}}
+  let partial =
+    #|{"cat":"cpu_op","ph":"X","name":"y","args":{"External id":"7"}}
+  for (first, second) in [(complete, partial), (partial, complete)] {
+    let trace =
+      #|{"deviceProperties":[{"id":0,"name":"GPU"}],"traceEvents":[
+      $|\{first},\{second},
+      #|{"cat":"kernel","ph":"X","args":{"External id":7,"device":0},"dur":20}]}
+    guard @kernel_delta.parse_trace(trace) is Err(message) else {
+      fail("a duplicate id was accepted")
+    }
+    assert_true(message.contains("ambiguous CPU External id"))
+  }
+}
+
+///|
+test "one device id may repeat but cannot identify different GPUs" {
+  let trace = fn(name : String) {
+    let data =
+      $|{"deviceProperties":[{"id":0,"name":"A"},{"id":"0","name":"\{name}"}],
+      #|"traceEvents":[{"cat":"cpu_op","ph":"X","name":"x","args":{"External id":1,"Input Dims":[[3]],"Input type":["float"]}},
+      #|{"cat":"kernel","ph":"X","dur":1,"args":{"External id":1,"device":0}}]}
+    @kernel_delta.parse_trace(data)
+  }
+  assert_true(trace("A") is Ok(_))
+  guard trace("B") is Err(message) else { fail("conflicting devices") }
+  assert_true(message.contains("ambiguous device id"))
+}

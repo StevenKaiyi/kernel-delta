@@ -83,6 +83,48 @@ test('check mode never hides missing or sparse samples', () => {
   assert.equal(cli(...traces, '--min-samples=4', '--check').status, 3);
 });
 
+test('decimal threshold boundary has a clean exit while a larger slowdown fails', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'kd-boundary-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const write = value => {
+    const path = join(dir, value + '.csv');
+    writeFileSync(path, 'op,shape,dtype,device,time,unit\n' +
+      ('mish,3,float,gpu0,' + value + ',us\n').repeat(3));
+    return path;
+  };
+  const base = write('1');
+  for (const [time, code, status] of [
+    ['1.05', 0, 'stable'], ['0.95', 0, 'stable'], ['1.050001', 1, 'slower'],
+  ]) {
+    const p = cli(base, write(time), '--check', '--json');
+    assert.equal(p.status, code, p.stderr);
+    assert.equal(JSON.parse(p.stdout).rows[0].status, status);
+  }
+});
+
+test('ambiguous CPU or device identifiers fail without printing a report', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'kd-ids-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'trace.json');
+  const cpu = { cat: 'cpu_op', ph: 'X', name: 'x', args: {
+    'External id': 1, 'Input Dims': [[3]], 'Input type': ['float'],
+  }};
+  const gpu = { cat: 'kernel', ph: 'X', dur: 20, args: { device: 0, 'External id': 1 } };
+  const partial = { cat: 'cpu_op', ph: 'X', name: 'y', args: { 'External id': '1' } };
+  const device = { id: 0, name: 'A' };
+  for (const [devices, events, pattern] of [
+    [[device], [gpu, cpu, partial], /ambiguous CPU External id/],
+    [[device, { id: '0', name: 'B' }], [gpu, cpu], /ambiguous device id/],
+  ]) {
+    writeFileSync(path, JSON.stringify({ deviceProperties: devices, traceEvents: events }));
+    const p = cli(traces[0], path, '--check', '--json');
+    assert.equal(p.status, 2);
+    assert.equal(p.stdout, '');
+    assert.match(p.stderr, /candidate:/);
+    assert.match(p.stderr, pattern);
+  }
+});
+
 test('sum kernel launches for each host invocation, exclude CPU durations', () => {
   const p = cli(...traces, '--check', '--json');
   assert.equal(p.status, 0, p.stderr);

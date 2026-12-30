@@ -68,6 +68,19 @@ fn valid_samples(run : Run) -> Bool {
 }
 
 ///|
+/// Subtracting nearly equal rounded medians can put a tie just over the
+/// threshold (e.g. 1 -> 1.05 yields 5.000000000000004%). Allow for rounding
+/// of both inputs in percentage points. Zero remains an exact comparison.
+fn within_threshold(pct : Double, threshold : Double) -> Bool {
+  let magnitude = pct.abs()
+  if threshold == 0.0 {
+    return magnitude == 0.0
+  }
+  let rounding = 2.0 * 2.220446049250313e-16 * (100.0 + magnitude)
+  magnitude <= threshold || magnitude - threshold <= rounding
+}
+
+///|
 /// Match exact workloads. MAD is a guard against jitter, not a confidence interval.
 pub fn compare(
   before : Run,
@@ -107,7 +120,7 @@ pub fn compare(
         }
         let status = if a.n < min_samples || b.n < min_samples {
           "sparse"
-        } else if pct.abs() <= threshold_pct {
+        } else if within_threshold(pct, threshold_pct) {
           "stable"
         } else if diff.abs() <= 3.0 * a.mad_us.max(b.mad_us) {
           "noisy"

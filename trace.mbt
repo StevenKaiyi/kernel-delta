@@ -34,26 +34,34 @@ pub fn parse_trace(text : String) -> Result[Run, String] {
       guard identifier(props.get("id")) is Some(id) else { continue }
       guard props.get("name") is Some(String(name)) else { continue }
       if !name.is_empty() {
-        devices[id] = name + "#" + id
+        let label = name + "#" + id
+        if devices.get(id) is Some(previous) && previous != label {
+          return Err("ambiguous device id: " + id)
+        }
+        devices[id] = label
       }
     }
   }
   let ops : Map[String, Op] = Map([])
+  let seen_cpu_ids : Map[String, Bool] = Map([])
   let incomplete : Map[String, Bool] = Map([])
   for event in events {
     guard event is Object(e) else { continue }
     guard e.get("cat") is Some(String("cpu_op")) else { continue }
     guard e.get("ph") is Some(String("X")) else { continue }
-    guard e.get("name") is Some(String(name)) else { continue }
     guard e.get("args") is Some(Object(args)) else { continue }
     guard identifier(args.get("External id")) is Some(id) else { continue }
+    // Even a host event without shapes can own a kernel. Check uniqueness
+    // before filtering metadata so event order cannot decide its owner.
+    if seen_cpu_ids.contains(id) {
+      return Err("ambiguous CPU External id: " + id)
+    }
+    seen_cpu_ids[id] = true
+    guard e.get("name") is Some(String(name)) else { continue }
     guard args.get("Input Dims") is Some(Array(dims)) else { continue }
     guard args.get("Input type") is Some(Array(types)) else { continue }
     if dims.is_empty() || types.is_empty() || name.is_empty() {
       continue
-    }
-    if ops.contains(id) {
-      return Err("ambiguous CPU External id: " + id)
     }
     // Two transposes can have identical dimensions but different iteration
     // orders. Keep the original label when no stride metadata is recorded.

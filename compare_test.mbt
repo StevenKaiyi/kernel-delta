@@ -71,3 +71,39 @@ test "mixed time units" {
   let b = "a,32,f16,gpu,0.1,ms\na,32,f16,gpu,100000,ns\na,32,f16,gpu,100,µs"
   assert_eq(compare_samples(a, b).rows[0].change_pct, Some(0.0))
 }
+
+///|
+test "decimal threshold ties remain stable on both sides, even across units" {
+  let old = times([1, 1, 1])
+  for
+    (value, status) in [
+      ("1050", "stable"),
+      ("950", "stable"),
+      ("1050.001", "slower"),
+      ("949.999", "faster"),
+    ] {
+    let sample = "a,32,f16,gpu,\{value},ns\n"
+    let report = compare_samples(old, sample + sample + sample)
+    assert_eq(report.rows[0].status, status)
+    assert_eq(report.regressions, if status == "slower" { 1 } else { 0 })
+  }
+}
+
+///|
+test "zero threshold still detects a representable change" {
+  let run = fn(t : String) raise {
+    let text = "op,shape,dtype,device,time,unit\nx,1,f16,gpu,\{t},us"
+    guard @kernel_delta.parse_csv(text) is Ok(r) else { fail("bad CSV") }
+    r
+  }
+  guard @kernel_delta.compare(
+      run("1"),
+      run("1.0000000000000002"),
+      threshold_pct=0.0,
+      min_samples=1,
+    )
+    is Ok(report) else {
+    fail("compare failed")
+  }
+  assert_eq(report.regressions, 1)
+}
